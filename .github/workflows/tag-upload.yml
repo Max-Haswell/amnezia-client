@@ -25,7 +25,11 @@ jobs:
         run: |
           TAG_NAME=${{ inputs.RELEASE_VERSION }}
           CMAKE_TAG=$(grep 'set(AMNEZIAVPN_VERSION' CMakeLists.txt | sed -E 's/.*AMNEZIAVPN_VERSION ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+).*/\1/')
-          if [[ "$TAG_NAME" == "$CMAKE_TAG" ]]; then
+          TAG_NORM=${TAG_NAME#v}
+          if [[ "$TAG_NORM" =~ ^[0-9]+$ ]]; then
+            TAG_NORM="${TAG_NORM}.0.0.0"
+          fi
+          if [[ "$TAG_NORM" == "$CMAKE_TAG" ]]; then
             echo "Git tag ($TAG_NAME) matches CMakeLists.txt version ($CMAKE_TAG)."
           else
             echo "::error::Mismatch: Git tag ($TAG_NAME) != CMakeLists.txt version ($CMAKE_TAG). Exiting with error..."
