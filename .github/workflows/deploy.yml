@@ -1769,7 +1769,7 @@ jobs:
           envsubst '$VERSION $PREVIOUS_TAG' < .github/release-notes.md > release-notes.md
 
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "$TAG" --notes-file release-notes.md --draft --prerelease --verify-tag
+            --title "Amnezia VPN - $TAG" --notes-file release-notes.md --draft --prerelease --verify-tag
         fi
 
 # ------------------------------------------------------
