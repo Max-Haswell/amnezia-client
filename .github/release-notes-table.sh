@@ -19,4 +19,4 @@ while IFS=$'\t' read -r sha subject; do
     subject="${subject//|/\\|}"
     printf '| %d | %s | [%s](https://github.com/%s/commit/%s) |\n' \
         "$index" "$subject" "$sha" "${GITHUB_REPOSITORY}" "$sha"
-done < <(git log --no-merges --reverse --pretty=format:'%h%x09%s' "${range[@]}")
+done < <(git log --no-merges --reverse --pretty=format:'%h%x09%s' "${range[@]}"; echo)
