@@ -142,7 +142,15 @@ jobs:
         python-version: 3.14
 
     - name: 'Install conan'
-      run: pip install "conan==2.28.0"
+      run: |
+        pip install "conan==2.28.0"
+        pip install ninja
+
+    - name: 'Setup ccache'
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: windows-release
+        max-size: 2G
 
     - name: 'Exclude build paths from Windows Defender'
       shell: pwsh
@@ -163,6 +171,9 @@ jobs:
       env:
         QT_INSTALL_DIR: ${{ runner.temp }}
         AMNEZIA_BUILD_TESTS: ON
+        AMNEZIA_CMAKE_GENERATOR: Ninja
+        CMAKE_C_COMPILER_LAUNCHER: ccache
+        CMAKE_CXX_COMPILER_LAUNCHER: ccache
       run: |
         set WIX_ROOT_PATH="${{ env.USERPROFILE }}\.dotnet\tools"
         deploy\build.bat --installer all
@@ -174,6 +185,8 @@ jobs:
         path: |
           deploy/build/client/tests
           deploy/build/client/Release
+          deploy/build/client/*.exe
+          deploy/build/client/*.dll
         retention-days: 7
 
     - name: 'Upload WIX installer artifact'
