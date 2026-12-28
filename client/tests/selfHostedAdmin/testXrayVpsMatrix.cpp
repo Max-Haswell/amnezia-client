@@ -132,8 +132,8 @@ namespace
                            m.setXmuxMaxConcurrencyMin(QStringLiteral("16"));
                            m.setXmuxMaxConcurrencyMax(QStringLiteral("32"));
                        }, Expect::Connects, true });
-        cases.append({ "device-only/xhttp/fingerprint firefox + PUT", [](XrayConfigModel &m) {
-                           m.setFingerprint(QStringLiteral("firefox"));
+        cases.append({ "device-only/xhttp/fingerprint chrome + PUT", [](XrayConfigModel &m) {
+                           m.setFingerprint(QStringLiteral("chrome"));
                            m.setXhttpUplinkMethod(QStringLiteral("PUT"));
                        }, Expect::Connects, true });
 
@@ -435,14 +435,14 @@ private slots:
         XrayConfigModel model;
         model.updateModel(DockerContainer::Xray, storedXray());
         base(model, "raw", "reality", "xtls-rprx-vision-udp443");
-        model.setFingerprint(QStringLiteral("firefox"));
+        model.setFingerprint(QStringLiteral("chrome"));
         QCOMPARE(save(model), ErrorCode::NoError);
 
         QCOMPARE(m_coreController->m_installController->scanServerForInstalledContainers(m_serverId), ErrorCode::NoError);
 
         const XrayServerConfig after = storedXray().serverConfig;
         QCOMPARE(after.flow, QStringLiteral("xtls-rprx-vision-udp443"));
-        QCOMPARE(after.fingerprint, QStringLiteral("firefox"));
+        QCOMPARE(after.fingerprint, QStringLiteral("chrome"));
 
         QString why;
         QVERIFY2(!egressIpThroughTunnel(why).isEmpty(), qPrintable(why));
