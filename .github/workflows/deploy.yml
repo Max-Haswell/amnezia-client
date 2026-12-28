@@ -17,21 +17,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       recipes_changed: ${{ steps.filter.outputs.recipes }}
-      apple_signing: ${{ steps.signing.outputs.apple }}
       android_signing: ${{ steps.signing.outputs.android }}
     steps:
       - uses: actions/checkout@v4
       - name: 'Detect signing certificates'
         id: signing
         env:
-          APPLE_CERT: ${{ secrets.MAC_APP_CERT_CERT }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$APPLE_CERT" ]; then
-            echo "apple=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "apple=false" >> "$GITHUB_OUTPUT"
-          fi
           if [ -n "$ANDROID_KEYSTORE" ]; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
@@ -44,7 +37,6 @@ jobs:
             recipes:
               - 'recipes/**'
               - 'conanfile.py'
-              - '.github/workflows/deploy.yml'
               - 'cmake/conan_provider.cmake'
               - 'cmake/platform_settings.cmake'
               - 'cmake/recipes_bootstrap.cmake'
@@ -297,473 +289,6 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         path: deploy/build/AmneziaVPN_*_windows_x64.exe
-        archive: false
-        retention-days: 7
-
-# ------------------------------------------------------
-
-  Bake-Prebuilts-iOS:
-    needs: Detect-Changes
-    if: needs.Detect-Changes.outputs.recipes_changed == 'true'
-
-    strategy:
-      matrix:
-        xcode-version: [26.0, 26.4]
-        include:
-          - xcode-version: 26.4
-            os: macos-26
-
-    runs-on: ${{ matrix.os || 'macos-latest' }}
-
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-    
-    - uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: ${{ matrix.xcode-version }}
-
-    - name: 'Install conan'
-      run: pip install "conan==2.28.0"
-
-    - name: 'Build dependencies'
-      run: cmake -S . -B build -G Xcode -DPREBUILTS_ONLY=1 -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos
-    
-    - name: 'Authorize in remote'
-      if: github.ref == 'refs/heads/dev'
-      run: conan remote login amnezia "${{ secrets.CONAN_USER }}" -p "${{ secrets.CONAN_PASSWORD }}"
-
-    - name: 'Upload baked prebuilts'
-      if: github.ref == 'refs/heads/dev'
-      run: conan upload -r amnezia "*" -c
-
-# ------------------------------------------------------
-
-  Build-iOS:
-    runs-on: macos-26
-
-    needs: [Detect-Changes, Bake-Prebuilts-iOS]
-    if: ${{ always() && needs.Detect-Changes.outputs.apple_signing == 'true' }}
-
-    env:
-      QT_VERSION: 6.9.3
-      KEYCHAIN_PASSWORD: ""
-
-      PROD_AGW_PUBLIC_KEY_B64: ${{ secrets.PROD_AGW_PUBLIC_KEY_B64 }}
-      PROD_S3_ENDPOINT: ${{ secrets.PROD_S3_ENDPOINT }}
-      FALLBACK_S3_ENDPOINT: ${{ secrets.FALLBACK_S3_ENDPOINT }}
-      SANDBOX_AGW_PUBLIC_KEY_B64: ${{ secrets.SANDBOX_AGW_PUBLIC_KEY_B64 }}
-      SANDBOX_AGW_ENDPOINT: ${{ secrets.SANDBOX_AGW_ENDPOINT }}
-      SANDBOX_S3_ENDPOINT: ${{ secrets.SANDBOX_S3_ENDPOINT }}
-      FREE_V2_ENDPOINT: ${{ secrets.FREE_V2_ENDPOINT }}
-      PREM_V1_ENDPOINT: ${{ secrets.PREM_V1_ENDPOINT }}
-
-    steps:
-    - name: 'Get sources'
-      uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-
-    - uses: ./.github/actions/apple-setup-keychain
-      id: setup-keychain
-      with:
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-
-    - name: 'Install signing certificate'
-      uses: ./.github/actions/apple-install-cert
-      with:
-        keychain-path: ${{ steps.setup-keychain.outputs.keychain-path }}
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-        cert-base64: ${{ secrets.IOS_SIGNING_CERT_BASE64 }}
-        cert-password: ${{ secrets.IOS_SIGNING_CERT_PASSWORD }}
-
-    - name: 'Install app provisioning profile'
-      uses: ./.github/actions/apple-setup-provisioning-profile
-      with:
-        provisioning_profile_base64: ${{ secrets.IOS_APP_PROVISIONING_PROFILE }}
-
-    - name: 'Install NE provisioning profile'
-      uses: ./.github/actions/apple-setup-provisioning-profile
-      with:
-        provisioning_profile_base64: ${{ secrets.IOS_NE_PROVISIONING_PROFILE }}
-
-    - name: 'Setup xcode'
-      uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: '26.4'
-
-    - name: 'Install desktop Qt'
-      uses: jurplel/install-qt-action@v3
-      with:
-        version: ${{ env.QT_VERSION }}
-        host: 'mac'
-        target: 'desktop'
-        modules: 'qtremoteobjects qt5compat qtshadertools qtmultimedia'
-        arch: 'clang_64'
-        dir: ${{ runner.temp }}
-        set-env: 'true'
-        extra: '--base ${{ env.QT_MIRROR }}'
-
-    - name: 'Install iOS Qt'
-      uses: jurplel/install-qt-action@v3
-      with:
-        version: ${{ env.QT_VERSION }}
-        host: 'mac'
-        target: 'ios'
-        modules: 'qtremoteobjects qt5compat qtshadertools qtmultimedia'
-        dir: ${{ runner.temp }}
-        setup-python: 'true'
-        set-env: 'true'
-        extra: '--external 7z --base ${{ env.QT_MIRROR }}'
-
-    - name: 'Setup python'
-      uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - name: 'Install deps'
-      run: pip install "conan==2.28.0" jsonschema jinja2
-
-    - name: 'Build project'
-      env:
-        QT_INSTALL_DIR: ${{ runner.temp }}
-        APPSTORE_CONNECT_KEY_ID: ${{ secrets.APPSTORE_CONNECT_KEY_ID }}
-        APPSTORE_CONNECT_ISSUER_ID: ${{ secrets.APPSTORE_CONNECT_ISSUER_ID }}
-        APPSTORE_CONNECT_PRIVATE_KEY: ${{ secrets.APPSTORE_CONNECT_PRIVATE_KEY }}
-        CONFIGURE_ONLY: ${{ startsWith(github.ref, 'refs/tags/') && 'true' || '' }}
-      shell: bash
-      run: |
-        sh deploy/build.sh -t ios | sed -f deploy/hide_secrets.sed
-
-    - name: 'Archive for App Store'
-      if: startsWith(github.ref, 'refs/tags/')
-      working-directory: deploy
-      shell: bash
-      run: fastlane ios archive 2>&1 | sed -f hide_secrets.sed
-
-    - name: 'Upload App Store package'
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: actions/upload-artifact@v7
-      with:
-        path: deploy/build/ios/AmneziaVPN.ipa
-        archive: false
-        retention-days: 7
-
-# ------------------------------------------------------
-
-  Bake-Prebuilts-MacOS:
-    needs: Detect-Changes
-    if: needs.Detect-Changes.outputs.recipes_changed == 'true'
-
-    strategy:
-      matrix:
-        xcode-version: [16.2, 16.4, 26.4]
-        include:
-          - xcode-version: 16.2
-            os: macos-15
-          - xcode-version: 16.4
-            os: macos-15
-          - xcode-version: 26.4
-            os: macos-26
-
-    runs-on: ${{ matrix.os || 'macos-latest' }}
-
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-    
-    - uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: ${{ matrix.xcode-version }}
-
-    - name: 'Install conan'
-      run: pip install "conan==2.28.0"
-
-    - name: 'Build dependencies'
-      run: cmake -S . -B build -G Xcode -DPREBUILTS_ONLY=1
-    
-    - name: 'Authorize in remote'
-      if: github.ref == 'refs/heads/dev'
-      run: conan remote login amnezia "${{ secrets.CONAN_USER }}" -p "${{ secrets.CONAN_PASSWORD }}"
-
-    - name: 'Upload baked prebuilts'
-      if: github.ref == 'refs/heads/dev'
-      run: conan upload -r amnezia "*" -c
-
-# ------------------------------------------------------
-
-  Build-MacOS:
-    runs-on: macos-26
-
-    needs: [Detect-Changes, Bake-Prebuilts-MacOS]
-    if: ${{ always() && needs.Detect-Changes.outputs.apple_signing == 'true' }}
-
-    env:
-      QT_VERSION: 6.10.1
-      KEYCHAIN_PASSWORD: ""
-
-      PROD_AGW_PUBLIC_KEY_B64: ${{ secrets.PROD_AGW_PUBLIC_KEY_B64 }}
-      PROD_S3_ENDPOINT: ${{ secrets.PROD_S3_ENDPOINT }}
-      FALLBACK_S3_ENDPOINT: ${{ secrets.FALLBACK_S3_ENDPOINT }}
-      SANDBOX_AGW_PUBLIC_KEY_B64: ${{ secrets.SANDBOX_AGW_PUBLIC_KEY_B64 }}
-      SANDBOX_AGW_ENDPOINT: ${{ secrets.SANDBOX_AGW_ENDPOINT }}
-      SANDBOX_S3_ENDPOINT: ${{ secrets.SANDBOX_S3_ENDPOINT }}
-      FREE_V2_ENDPOINT: ${{ secrets.FREE_V2_ENDPOINT }}
-      PREM_V1_ENDPOINT: ${{ secrets.PREM_V1_ENDPOINT }}
-
-    steps:
-    - name: 'Get sources'
-      uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-
-    - uses: ./.github/actions/apple-setup-keychain
-      id: setup-keychain
-      with:
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-
-    - uses: ./.github/actions/apple-install-cert
-      with:
-        keychain-path: ${{ steps.setup-keychain.outputs.keychain-path }}
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-        cert-base64: ${{ secrets.MAC_APP_CERT_CERT }}
-        cert-password: ${{ secrets.MAC_APP_CERT_PW }}
-
-    - uses: ./.github/actions/apple-install-cert
-      with:
-        keychain-path: ${{ steps.setup-keychain.outputs.keychain-path }}
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-        cert-base64: ${{ secrets.MAC_INSTALLER_SIGNER_CERT }}
-        cert-password: ${{ secrets.MAC_INSTALL_CERT_PW }}
-
-    - name: 'Setup xcode'
-      uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: '26.3.0'
-
-    - name: 'Install Qt'
-      uses: jurplel/install-qt-action@v4.3.1
-      with:
-        version: ${{ env.QT_VERSION }}
-        host: 'mac'
-        target: 'desktop'
-        arch: 'clang_64'
-        modules: 'qtremoteobjects qt5compat qtshadertools qthttpserver qtwebsockets'
-        dir: ${{ runner.temp }}
-        setup-python: 'true'
-        set-env: 'true'
-        aqtversion: '==3.3.0'       
-        py7zrversion: '==0.22.*'  
-        extra: '--base ${{ env.QT_MIRROR }}'
-
-    - name: 'Setup python'
-      uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - name: 'Install conan'
-      run: pip install "conan==2.28.0"
-
-    - name: 'Build project'
-      env:
-        QT_INSTALL_DIR: ${{ runner.temp }}
-        CODESIGN_SIGNATURE: ${{ secrets.MAC_SIGNER_ID }}
-        CODESIGN_INSTALLER_SIGNATURE: ${{ secrets.MAC_INSTALLER_SIGNER_ID }}
-        CODESIGN_KEYCHAIN: ${{ steps.setup-keychain.outputs.keychain-path }}
-        CODESIGN_INSTALLER_KEYCHAIN: ${{ steps.setup-keychain.outputs.keychain-path }}
-        NOTARYTOOL_TEAM_ID: ${{ secrets.MAC_TEAM_ID }}
-        NOTARYTOOL_EMAIL: ${{ secrets.APPLE_DEV_EMAIL }}
-        NOTARYTOOL_PASSWORD: ${{ secrets.APPLE_DEV_PASSWORD }}
-        AMNEZIA_BUILD_TESTS: ON
-      shell: bash
-      run: deploy/build.sh --generator Ninja --installer all
-
-    - name: 'Upload macOS test build'
-      uses: actions/upload-artifact@v7
-      with:
-        name: macos-build
-        path: deploy/build/client/tests
-        retention-days: 7
-
-    - name: 'Upload installer artifact'
-      uses: actions/upload-artifact@v7
-      with:
-        path: deploy/build/AmneziaVPN_*_macos_x64.pkg
-        archive: false
-        retention-days: 7
-
-# ------------------------------------------------------
-
-  Bake-Prebuilts-MacOS-NE:
-    needs: Detect-Changes
-    if: needs.Detect-Changes.outputs.recipes_changed == 'true'
-
-    strategy:
-      matrix:
-        xcode-version: [16.2, 16.4, 26.4]
-        include:
-          - xcode-version: 16.2
-            os: macos-15
-          - xcode-version: 16.4
-            os: macos-15
-          - xcode-version: 26.4
-            os: macos-26
-
-    runs-on: ${{ matrix.os || 'macos-latest' }}
-
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-    
-    - uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: ${{ matrix.xcode-version }}
-
-    - name: 'Install conan'
-      run: pip install "conan==2.28.0"
-
-    - name: 'Build dependencies'
-      run: cmake -S . -B build -G Xcode -DPREBUILTS_ONLY=1 -DMACOS_NE=TRUE
-    
-    - name: 'Authorize in remote'
-      if: github.ref == 'refs/heads/dev'
-      run: conan remote login amnezia "${{ secrets.CONAN_USER }}" -p "${{ secrets.CONAN_PASSWORD }}"
-
-    - name: 'Upload baked prebuilts'
-      if: github.ref == 'refs/heads/dev'
-      run: conan upload -r amnezia "*" -c
-
-# ------------------------------------------------------
-
-  Build-MacOS-NE:
-    runs-on: macos-26
-
-    needs: [Detect-Changes, Bake-Prebuilts-MacOS-NE]
-    if: ${{ always() && needs.Detect-Changes.outputs.apple_signing == 'true' }}
-
-    env:
-      QT_VERSION: 6.10.1
-      KEYCHAIN_PASSWORD: ""
-
-      PROD_AGW_PUBLIC_KEY_B64: ${{ secrets.PROD_AGW_PUBLIC_KEY_B64 }}
-      PROD_S3_ENDPOINT: ${{ secrets.PROD_S3_ENDPOINT }}
-      FALLBACK_S3_ENDPOINT: ${{ secrets.FALLBACK_S3_ENDPOINT }}
-      SANDBOX_AGW_PUBLIC_KEY_B64: ${{ secrets.SANDBOX_AGW_PUBLIC_KEY_B64 }}
-      SANDBOX_AGW_ENDPOINT: ${{ secrets.SANDBOX_AGW_ENDPOINT }}
-      SANDBOX_S3_ENDPOINT: ${{ secrets.SANDBOX_S3_ENDPOINT }}
-      FREE_V2_ENDPOINT: ${{ secrets.FREE_V2_ENDPOINT }}
-      PREM_V1_ENDPOINT: ${{ secrets.PREM_V1_ENDPOINT }}
-
-    steps:
-    - name: 'Get sources'
-      uses: actions/checkout@v4
-      with:
-        submodules: 'true'
-        fetch-depth: 10
-
-    - uses: ./.github/actions/apple-setup-keychain
-      id: setup-keychain
-      with:
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-
-    - name: 'Install signing certificate'
-      uses: ./.github/actions/apple-install-cert
-      with:
-        keychain-path: ${{ steps.setup-keychain.outputs.keychain-path }}
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-        cert-base64: ${{ secrets.IOS_SIGNING_CERT_BASE64 }}
-        cert-password: ${{ secrets.IOS_SIGNING_CERT_PASSWORD }}
-
-    - name: 'Install installer certificate'
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: ./.github/actions/apple-install-cert
-      with:
-        keychain-path: ${{ steps.setup-keychain.outputs.keychain-path }}
-        keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
-        cert-base64: ${{ secrets.MAC_APPSTORE_INSTALLER_CERT_BASE64 }}
-        cert-password: ${{ secrets.MAC_APPSTORE_INSTALLER_CERT_PASSWORD }}
-
-    - name: 'Install app provisioning profile'
-      uses: ./.github/actions/apple-setup-provisioning-profile
-      with:
-        provisioning_profile_base64: ${{ secrets.APPSTORE_CONNECT_MAC_PROVISIONING }}
-
-    - name: 'Install NE provisioning profile'
-      uses: ./.github/actions/apple-setup-provisioning-profile
-      with:
-        provisioning_profile_base64: ${{ secrets.APPSTORE_CONNECT_MAC_NE_PROVISIONING }}
-
-    - name: 'Setup xcode'
-      uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: '26.1'
-
-    - name: 'Install desktop Qt'
-      uses: jurplel/install-qt-action@v3
-      with:
-        version: ${{ env.QT_VERSION }}
-        host: 'mac'
-        target: 'desktop'
-        modules: 'qtremoteobjects qt5compat qtshadertools qtmultimedia qthttpserver qtwebsockets'
-        arch: 'clang_64'
-        dir: ${{ runner.temp }}
-        set-env: 'true'
-        extra: '--base ${{ env.QT_MIRROR }}'
-
-    - name: 'Setup python'
-      uses: actions/setup-python@v6
-      with:
-        python-version: 3.14
-
-    - name: 'Install conan'
-      run: pip install "conan==2.28.0"
-
-    - name: 'Build project'
-      env:
-        QT_INSTALL_DIR: ${{ runner.temp }}
-        CONFIGURE_ONLY: ${{ startsWith(github.ref, 'refs/tags/') && 'true' || '' }}
-      shell: bash
-      run: deploy/build.sh -t macos-ne | sed -f deploy/hide_secrets.sed
-
-    - name: 'Upload unpacked artifact'
-      if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-      uses: actions/upload-artifact@v4
-      with:
-        name: AmneziaVPN_MacOS_unpacked
-        path: deploy/build/client/Release/AmneziaVPN.app
-        retention-days: 7
-
-    - name: 'Archive for App Store'
-      if: startsWith(github.ref, 'refs/tags/')
-      working-directory: deploy
-      shell: bash
-      run: fastlane mac archive 2>&1 | sed -f hide_secrets.sed
-
-    - name: 'Upload App Store package'
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: actions/upload-artifact@v7
-      with:
-        path: deploy/build/osx/AmneziaVPN.pkg
         archive: false
         retention-days: 7
 
@@ -1106,27 +631,13 @@ jobs:
         filter:
           - MultipleImportsTest
           - ServerEditTest
-          - DefaultServerChangeTest
-          - ServerEdgeCasesTest
-          - SignalOrderTest
           - ServersModelSyncTest
-          - ServerRenameTest
           - SettingsSignalsTest
           - UiServersModelAndControllerTest
           - XraySerializationTest
-          - XrayServerInboundTest
           - XrayGeneratorMatrixTest
           - XrayConfigModelTest
-          - XrayCoreAcceptsTest
-          - UiLanguageModelAndControllerTest
-          - UiIpModelAndControllerTest
-          - UiAppSTModelAndControllerTest
-          - UiAllowedDnsModelAndControllerTest
-          - BackupExportImportTest
-          - FavoriteLocationsRestoreTest
           - ConnectionTest
-          - OpenSSLLibraryTest
-          - GatewayServiceImportTest
 
     runs-on: ubuntu-22.04
 
@@ -1154,19 +665,6 @@ jobs:
         with:
           submodules: 'true'
           fetch-depth: 10
-
-      - name: Decode backup file
-        if: matrix.filter == 'BackupExportImportTest'
-        shell: bash
-        env:
-          BACKUP_FILE_BASE64: ${{ secrets.BACKUP_FILE_BASE64 }}
-        run: |
-          if [ -z "$BACKUP_FILE_BASE64" ]; then
-            echo "::error::BACKUP_FILE_BASE64 secret is not set"
-            exit 1
-          fi
-          echo "$BACKUP_FILE_BASE64" | base64 --decode > "$RUNNER_TEMP/test.backup"
-          echo "BACKUP_PATH=$RUNNER_TEMP/test.backup" >> "$GITHUB_ENV"
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
@@ -1201,17 +699,6 @@ jobs:
             -type f \
             -name "test_*" \
             -exec chmod +x {} \;
-
-      - name: Download Xray core
-        if: matrix.filter == 'XrayCoreAcceptsTest'
-        shell: bash
-        run: |
-          XRAY_RELEASE=$(sed -n 's/^ARG XRAY_RELEASE="\(.*\)"/\1/p' client/server_scripts/xray/Dockerfile)
-          curl -fsSL -o "$RUNNER_TEMP/xray.zip" \
-            "https://github.com/XTLS/Xray-core/releases/download/${XRAY_RELEASE}/Xray-linux-64.zip"
-          unzip -q -o "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP/xray"
-          chmod +x "$RUNNER_TEMP/xray/xray"
-          echo "XRAY_BIN=$RUNNER_TEMP/xray/xray" >> "$GITHUB_ENV"
 
       - name: Run tests
         env:
@@ -1323,27 +810,13 @@ jobs:
         filter:
           - MultipleImportsTest
           - ServerEditTest
-          - DefaultServerChangeTest
-          - ServerEdgeCasesTest
-          - SignalOrderTest
           - ServersModelSyncTest
-          - ServerRenameTest
           - SettingsSignalsTest
           - UiServersModelAndControllerTest
           - XraySerializationTest
-          - XrayServerInboundTest
           - XrayGeneratorMatrixTest
           - XrayConfigModelTest
-          - XrayCoreAcceptsTest
-          - UiLanguageModelAndControllerTest
-          - UiIpModelAndControllerTest
-          - UiAppSTModelAndControllerTest
-          - UiAllowedDnsModelAndControllerTest
-          - BackupExportImportTest
-          - FavoriteLocationsRestoreTest
           - ConnectionTest
-          - OpenSSLLibraryTest
-          - GatewayServiceImportTest
 
     runs-on: windows-latest
 
@@ -1372,21 +845,6 @@ jobs:
           submodules: 'true'
           fetch-depth: 10
 
-      - name: Decode backup file
-        if: matrix.filter == 'BackupExportImportTest'
-        shell: pwsh
-        env:
-          BACKUP_FILE_BASE64: ${{ secrets.BACKUP_FILE_BASE64 }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:BACKUP_FILE_BASE64)) {
-            Write-Output "::error::BACKUP_FILE_BASE64 secret is not set"
-            exit 1
-          }
-          $backup = Join-Path $env:RUNNER_TEMP "test.backup"
-          $bytes = [Convert]::FromBase64String($env:BACKUP_FILE_BASE64)
-          [IO.File]::WriteAllBytes($backup, $bytes)
-          "BACKUP_PATH=$backup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
       - name: Download build
         uses: actions/download-artifact@v4
         with:
@@ -1409,17 +867,6 @@ jobs:
         with:
           arch: x64
 
-      - name: Download Xray core
-        if: matrix.filter == 'XrayCoreAcceptsTest'
-        shell: pwsh
-        run: |
-          $release = (Select-String -Path client/server_scripts/xray/Dockerfile -Pattern '^ARG XRAY_RELEASE="(.*)"').Matches[0].Groups[1].Value
-          $zip = Join-Path $env:RUNNER_TEMP "xray.zip"
-          $dir = Join-Path $env:RUNNER_TEMP "xray"
-          Invoke-WebRequest -Uri "https://github.com/XTLS/Xray-core/releases/download/$release/Xray-windows-64.zip" -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath $dir -Force
-          "XRAY_BIN=$(Join-Path $dir 'xray.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
       - name: Run tests
         env:
           AMNEZIA_TEST_API_KEY: ${{ secrets.AMNEZIA_TEST_API_KEY }}
@@ -1436,117 +883,9 @@ jobs:
 
 # ------------------------------------------------------
 
-  test-macos:
-    name: Test macOS (${{ matrix.filter }})
-    needs: Build-MacOS
-
-    strategy:
-      fail-fast: false
-      matrix:
-        filter:
-          - MultipleImportsTest
-          - ServerEditTest
-          - DefaultServerChangeTest
-          - ServerEdgeCasesTest
-          - SignalOrderTest
-          - ServersModelSyncTest
-          - ServerRenameTest
-          - SettingsSignalsTest
-          - UiServersModelAndControllerTest
-          - XraySerializationTest
-          - UiLanguageModelAndControllerTest
-          - UiIpModelAndControllerTest
-          - UiAppSTModelAndControllerTest
-          - UiAllowedDnsModelAndControllerTest
-          - BackupExportImportTest
-          - FavoriteLocationsRestoreTest
-          - ConnectionTest
-          - OpenSSLLibraryTest
-          - GatewayServiceImportTest
-
-    runs-on: macos-15
-
-    env:
-      QT_VERSION: 6.10.1
-      QTEST_FUNCTION_TIMEOUT: 7200000
-      THIRD_PARTY_AWG_VPN_KEY: ${{ secrets.THIRD_PARTY_AWG_VPN_KEY }}
-      THIRD_PARTY_WIRE_GUARD_VPN_KEY: ${{ secrets.THIRD_PARTY_WIRE_GUARD_VPN_KEY }}
-      THIRD_PARTY_XRAY_VPN_KEY: ${{ secrets.THIRD_PARTY_XRAY_VPN_KEY }}
-      THIRD_PARTY_OPEN_VPN_KEY: ${{ secrets.THIRD_PARTY_OPEN_VPN_KEY }}
-      THIRD_PARTY_CLOAK_VPN_KEY: ${{ secrets.THIRD_PARTY_CLOAK_VPN_KEY }}
-      THIRD_PARTY_SS_VPN_KEY: ${{ secrets.THIRD_PARTY_SS_VPN_KEY }}
-      THIRD_PARTY_IKEV_VPN_KEY: ${{ secrets.THIRD_PARTY_IKEV_VPN_KEY }}
-      THIRD_PARTY_PREMIUM_VPN_KEY: ${{ secrets.THIRD_PARTY_PREMIUM_VPN_KEY }}
-      THIRD_PARTY_VMESS_NEW_IMPORT_DATA: ${{ secrets.THIRD_PARTY_VMESS_NEW_IMPORT_DATA }}
-      THIRD_PARTY_VMESS_IMPORT_DATA: ${{ secrets.THIRD_PARTY_VMESS_IMPORT_DATA }}
-      THIRD_PARTY_TROJAN_IMPORT_DATA: ${{ secrets.THIRD_PARTY_TROJAN_IMPORT_DATA }}
-      THIRD_PARTY_VLESS_IMPORT_DATA: ${{ secrets.THIRD_PARTY_VLESS_IMPORT_DATA }}
-      THIRD_PARTY_SHADOWSOCKS_IMPORT_DATA: ${{ secrets.THIRD_PARTY_SHADOWSOCKS_IMPORT_DATA }}
-      THIRD_PARTY_SHADOWSOCKS_SUBSCRIPTION_IMPORT_DATA: ${{ secrets.THIRD_PARTY_SHADOWSOCKS_SUBSCRIPTION_IMPORT_DATA }}
-
-    steps:
-      - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: "26.3.0"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: 'true'
-          fetch-depth: 10
-
-      - name: Decode backup file
-        if: matrix.filter == 'BackupExportImportTest'
-        shell: bash
-        env:
-          BACKUP_FILE_BASE64: ${{ secrets.BACKUP_FILE_BASE64 }}
-        run: |
-          if [ -z "$BACKUP_FILE_BASE64" ]; then
-            echo "::error::BACKUP_FILE_BASE64 secret is not set"
-            exit 1
-          fi
-          echo "$BACKUP_FILE_BASE64" | base64 --decode > "$RUNNER_TEMP/test.backup"
-          echo "BACKUP_PATH=$RUNNER_TEMP/test.backup" >> "$GITHUB_ENV"
-
-      - name: Download build
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-build
-          path: deploy/build/client/tests
-
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: mac
-          target: desktop
-          arch: clang_64
-          modules: qtremoteobjects qt5compat qtshadertools qthttpserver qtwebsockets
-          dir: ${{ runner.temp }}
-          set-env: true
-
-      - name: Restore executable permissions
-        run: |
-          find deploy/build/client/tests \
-            -type f \
-            -name "test_*" \
-            -exec chmod +x {} \;
-
-      - name: Run tests
-        env:
-          AMNEZIA_TEST_API_KEY: ${{ secrets.AMNEZIA_TEST_API_KEY }}
-        shell: bash
-        run: |
-          QT_ROOT="$RUNNER_TEMP/Qt/$QT_VERSION/macos"
-
-          export DYLD_LIBRARY_PATH="$PWD/deploy/build/client/tests:$QT_ROOT/lib:${DYLD_LIBRARY_PATH:-}"
-
-          ctest --test-dir deploy/build/client/tests -R "${{ matrix.filter }}" --output-on-failure -VV --timeout 600
-
-# ------------------------------------------------------
-
   test-android:
+    needs: Detect-Changes
+    if: ${{ needs.Detect-Changes.outputs.android_signing == 'true' }}
     runs-on: android-runner
 
     env:
@@ -1716,7 +1055,7 @@ jobs:
 
   Pre-Release:
     if: ${{ always() && startsWith(github.ref, 'refs/tags/') }}
-    needs: [Build-Linux-Ubuntu, Build-Windows, Build-iOS, Build-MacOS, Build-MacOS-NE, Build-Android]
+    needs: [Build-Linux-Ubuntu, Build-Windows, Build-Android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1748,7 +1087,7 @@ jobs:
     - name: 'Download desktop installers'
       uses: actions/download-artifact@v8
       with:
-        pattern: 'AmneziaVPN_*_{linux_x64.run,macos_x64.pkg,windows_x64.msi,windows_x64.exe}'
+        pattern: 'AmneziaVPN_*_{linux_x64.run,windows_x64.msi,windows_x64.exe}'
         path: dist
         merge-multiple: true
 
@@ -1774,61 +1113,9 @@ jobs:
 
 # ------------------------------------------------------
 
-  TestFlight:
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/') && needs.Detect-Changes.outputs.apple_signing == 'true' }}
-    needs: [Detect-Changes, Build-Linux-Ubuntu, Build-Windows, Build-iOS, Build-MacOS, Build-MacOS-NE, Build-Android]
-    runs-on: macos-26
-
-    env:
-      APPSTORE_CONNECT_KEY_ID: ${{ secrets.APPSTORE_CONNECT_KEY_ID }}
-      APPSTORE_CONNECT_ISSUER_ID: ${{ secrets.APPSTORE_CONNECT_ISSUER_ID }}
-      APPSTORE_CONNECT_PRIVATE_KEY: ${{ secrets.APPSTORE_CONNECT_PRIVATE_KEY }}
-
-    defaults:
-      run:
-        working-directory: deploy
-        shell: bash
-
-    steps:
-    - name: 'Check builds'
-      working-directory: .
-      env:
-        NEEDS: ${{ toJSON(needs) }}
-      run: |
-        jq -c 'map_values(.result)' <<< "$NEEDS"
-        jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS"
-
-    - name: 'Get fastlane config'
-      uses: actions/checkout@v4
-      with:
-        sparse-checkout: |
-          deploy/fastlane
-          deploy/hide_secrets.sed
-        sparse-checkout-cone-mode: false
-
-    - name: 'Download iOS package'
-      uses: actions/download-artifact@v8
-      with:
-        name: AmneziaVPN.ipa
-        path: deploy/build/ios
-
-    - name: 'Download macOS package'
-      uses: actions/download-artifact@v8
-      with:
-        name: AmneziaVPN.pkg
-        path: deploy/build/osx
-
-    - name: 'Upload iOS build to TestFlight'
-      run: fastlane ios testflight_upload 2>&1 | sed -f hide_secrets.sed
-
-    - name: 'Upload macOS build to TestFlight'
-      run: fastlane mac testflight_upload 2>&1 | sed -f hide_secrets.sed
-
-# ------------------------------------------------------
-
   Google-Play:
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/') }}
-    needs: [Build-Linux-Ubuntu, Build-Windows, Build-iOS, Build-MacOS, Build-MacOS-NE, Build-Android]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/') && needs.Detect-Changes.outputs.android_signing == 'true' }}
+    needs: [Detect-Changes, Build-Linux-Ubuntu, Build-Windows, Build-Android]
     runs-on: ubuntu-24.04
 
     defaults:

@@ -1,19 +1,18 @@
 ## Различия версий
 
-### Android
-* Для Android 11 и выше используйте .apk с префиксом — AmneziaVPN_${VERSION}_android11+
-* Для Android 9–10 используйте .apk с префиксом — AmneziaVPN_${VERSION}_android9-10
-* ***Версия приложения для Android 7 и 8 временно недоступна***
-
-### macOS
-!!! Предыдущую версию (4.8.8.2 и ниже) приложения, установленного через .dmg-установщик, нужно удалить через «переместить в корзину» в папке «Программы»
-
-* Для macOS 13 и выше используйте .pkg — AmneziaVPN_${VERSION}_macos.pkg
-* ***Версия приложения для macOS 10.15–12 временно недоступна***
+### Windows
+* Установщик: `AmneziaVPN_${VERSION}_windows_x64.exe`
+* Пакет MSI: `AmneziaVPN_${VERSION}_windows_x64.msi`
 
 ### Linux
-Для Ubuntu нужно установить плагин xcb:
+* Установщик: `AmneziaVPN_${VERSION}_linux_x64.run`
+* Для Ubuntu нужно установить плагин xcb:
 apt install libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libopengl0 libxkbcommon-x11-0
+
+### Android
+Сборки для Android публикуются, когда в репозитории настроен keystore для подписи:
+* для Android 11 и выше используйте .apk с префиксом — AmneziaVPN_${VERSION}_android11+
+* для Android 9–10 используйте .apk с префиксом — AmneziaVPN_${VERSION}_android9-10
 
 ## Изменения
 
