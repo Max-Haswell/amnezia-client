@@ -719,8 +719,10 @@ jobs:
     - name: 'Get release notes template'
       uses: actions/checkout@v4
       with:
+        fetch-depth: 0
         sparse-checkout: |
           .github/release-notes.md
+          .github/release-notes-table.sh
           CMakeLists.txt
         sparse-checkout-cone-mode: false
 
@@ -752,8 +754,10 @@ jobs:
           if [ -z "$VERSION" ]; then
             export VERSION="$TAG"
           fi
-          export PREVIOUS_TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName || echo "")
-          envsubst '$VERSION $PREVIOUS_TAG $TAG' < .github/release-notes.md > release-notes.md
+          export PREVIOUS_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || echo "")
+          CHANGES_TABLE=$(bash .github/release-notes-table.sh "$PREVIOUS_TAG" "$TAG")
+          export CHANGES_TABLE
+          envsubst '$VERSION $PREVIOUS_TAG $TAG $CHANGES_TABLE' < .github/release-notes.md > release-notes.md
 
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Amnezia VPN - $TAG" --notes-file release-notes.md --draft --prerelease --verify-tag
