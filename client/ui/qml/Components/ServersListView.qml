@@ -11,11 +11,34 @@ ListViewType {
 
     signal serverSettingsOpened()
 
+    property bool pingRunning: false
+
     leftMargin: 16
     rightMargin: 16
     bottomMargin: 16
 
     model: ServersModel
+
+    function updatePingState() {
+        if (root.visible === root.pingRunning) {
+            return
+        }
+
+        root.pingRunning = root.visible
+        if (root.pingRunning) {
+            ServersPingController.start()
+        } else {
+            ServersPingController.stop()
+        }
+    }
+
+    Component.onCompleted: root.updatePingState()
+    Component.onDestruction: {
+        if (root.pingRunning) {
+            ServersPingController.stop()
+        }
+    }
+    onVisibleChanged: root.updatePingState()
 
     function openServerSettings(serverId) {
         ServersUiController.setProcessedServerId(serverId)
@@ -54,6 +77,7 @@ ListViewType {
                        ? (isSubscriptionExpired ? AmneziaStyle.color.statusDestructive : AmneziaStyle.color.statusWarning)
                        : AmneziaStyle.color.textTertiary
         showWarning: ServersUiController.serverHasOutdatedAwgContainer(serverId)
+        pingText: pingMs > 0 ? qsTr("%1 ms").arg(pingMs) : (pingMs < 0 ? "\u2014" : "")
         showSeparator: index < root.count - 1
 
         checked: serverId === ServersUiController.defaultServerId

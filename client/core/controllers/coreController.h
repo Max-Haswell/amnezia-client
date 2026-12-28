@@ -35,6 +35,7 @@
 #include "ui/controllers/networkReachabilityController.h"
 
 #include "core/controllers/serversController.h"
+#include "core/controllers/serversPingController.h"
 #include "core/controllers/selfhosted/usersController.h"
 #include "core/controllers/appSplitTunnelingController.h"
 #include "core/controllers/ipSplitTunnelingController.h"
@@ -197,6 +198,7 @@ private:
     ServicesCatalogUiController* m_servicesCatalogUiController;
 
     ServersController* m_serversController;
+    ServersPingController* m_serversPingController;
     UsersController* m_usersController;
     AppSplitTunnelingController* m_appSplitTunnelingController;
     IpSplitTunnelingController* m_ipSplitTunnelingController;

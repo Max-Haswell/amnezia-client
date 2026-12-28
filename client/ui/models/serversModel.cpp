@@ -81,6 +81,8 @@ QVariant ServersModel::data(const QModelIndex &index, int role) const
         return row.isSubscriptionExpired;
     case IsSubscriptionExpiringSoonRole:
         return row.isSubscriptionExpiringSoon;
+    case PingMsRole:
+        return m_pingMs.value(row.serverId, 0);
     }
 
     return QVariant();
@@ -98,6 +100,15 @@ void ServersModel::updateModel(const QVector<ServerDescription> &descriptions,
     beginResetModel();
     m_descriptions = descriptions;
     m_defaultServerId = defaultServerId;
+
+    for (auto it = m_pingMs.begin(); it != m_pingMs.end();) {
+        if (rowForServerId(m_descriptions, it.key()) < 0) {
+            it = m_pingMs.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     endResetModel();
 }
 
@@ -118,6 +129,18 @@ void ServersModel::setDefaultServerId(const QString &serverId)
     if (newIndex >= 0 && newIndex < m_descriptions.size()) {
         emit dataChanged(this->index(newIndex), this->index(newIndex), roles);
     }
+}
+
+void ServersModel::setPingMs(const QString &serverId, int pingMs)
+{
+    const int row = rowForServerId(m_descriptions, serverId);
+    if (row < 0 || m_pingMs.value(serverId, 0) == pingMs) {
+        return;
+    }
+
+    m_pingMs[serverId] = pingMs;
+
+    emit dataChanged(this->index(row), this->index(row), { PingMsRole });
 }
 
 QHash<int, QByteArray> ServersModel::roleNames() const
@@ -141,6 +164,8 @@ QHash<int, QByteArray> ServersModel::roleNames() const
     roles[IsServerFromGatewayApiRole] = "isServerFromGatewayApi";
     roles[IsSubscriptionExpiredRole] = "isSubscriptionExpired";
     roles[IsSubscriptionExpiringSoonRole] = "isSubscriptionExpiringSoon";
+
+    roles[PingMsRole] = "pingMs";
 
     return roles;
 }

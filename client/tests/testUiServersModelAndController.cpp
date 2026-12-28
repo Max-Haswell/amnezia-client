@@ -10,6 +10,7 @@
 #include "utils/testCoreController.h"
 #include "core/models/serverDescription.h"
 #include "core/controllers/selfhosted/importController.h"
+#include "core/controllers/serversPingController.h"
 #include "ui/models/serversModel.h"
 #include "ui/models/containersModel.h"
 #include "core/utils/constants/configKeys.h"
@@ -141,6 +142,53 @@ private slots:
         if (m_coreController->m_serversModel) {
             m_coreController->m_serversModel->updateModel(QVector<ServerDescription>(), QString{});
         }
+    }
+
+    void pingRoleKeepsValuePerServer() {
+        ServersModel model;
+
+        ServerDescription first;
+        first.serverId = QStringLiteral("first");
+        first.serverName = QStringLiteral("First");
+
+        ServerDescription second;
+        second.serverId = QStringLiteral("second");
+        second.serverName = QStringLiteral("Second");
+
+        model.updateModel({ first, second }, first.serverId);
+
+        QSignalSpy pingSpy(&model, &ServersModel::dataChanged);
+        model.setPingMs(second.serverId, 42);
+
+        QCOMPARE(pingSpy.count(), 1);
+        QCOMPARE(model.data(model.index(1, 0), ServersModel::PingMsRole).toInt(), 42);
+        QCOMPARE(model.data(model.index(0, 0), ServersModel::PingMsRole).toInt(), 0);
+
+        model.setPingMs(second.serverId, 42);
+        QCOMPARE(pingSpy.count(), 1);
+
+        model.setPingMs(QStringLiteral("removed"), 10);
+        QCOMPARE(pingSpy.count(), 1);
+
+        model.setPingMs(second.serverId, ServersPingController::unavailable);
+        QCOMPARE(pingSpy.count(), 2);
+        QCOMPARE(model.data(model.index(1, 0), ServersModel::PingMsRole).toInt(), -1);
+    }
+
+    void pingValueIsDroppedForRemovedServer() {
+        ServersModel model;
+
+        ServerDescription description;
+        description.serverId = QStringLiteral("server");
+        description.serverName = QStringLiteral("Server");
+
+        model.updateModel({ description }, description.serverId);
+        model.setPingMs(description.serverId, 15);
+        QCOMPARE(model.data(model.index(0, 0), ServersModel::PingMsRole).toInt(), 15);
+
+        model.updateModel(QVector<ServerDescription>(), QString());
+        model.updateModel({ description }, description.serverId);
+        QCOMPARE(model.data(model.index(0, 0), ServersModel::PingMsRole).toInt(), 0);
     }
 
     void testUiServersModelAndControllerRoles() {

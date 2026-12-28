@@ -225,6 +225,10 @@ void CoreController::initControllers()
     m_serversUiController = new ServersUiController(m_serversController, m_settingsController, m_serversModel, m_containersModel, m_defaultServerContainersModel, this);
     setQmlContextProperty("ServersUiController", m_serversUiController);
 
+    m_serversPingController = new ServersPingController(m_serversController, this);
+    setQmlContextProperty("ServersPingController", m_serversPingController);
+    connect(m_serversPingController, &ServersPingController::pingChanged, m_serversModel, &ServersModel::setPingMs);
+
     m_ipSplitTunnelingUiController = new IpSplitTunnelingUiController(m_ipSplitTunnelingController, m_ipSplitTunnelingModel, this);
     setQmlContextProperty("IpSplitTunnelingController", m_ipSplitTunnelingUiController);
 

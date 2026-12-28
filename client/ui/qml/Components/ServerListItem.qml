@@ -6,11 +6,13 @@ import QtQuick.Layouts
 import Style 1.0
 
 import "../Controls2"
+import "../Controls2/TextTypes"
 
 RadioItemType {
     id: root
 
     property bool showWarning: false
+    property string pingText
 
     signal settingsRequested()
 
@@ -29,6 +31,14 @@ RadioItemType {
             sourceSize: Qt.size(24, 24)
             color: AmneziaStyle.color.statusWarning
         }
+    }
+
+    CaptionTextType {
+        Layout.alignment: Qt.AlignVCenter
+        Layout.rightMargin: 8
+
+        visible: root.pingText !== ""
+        text: root.pingText
     }
 
     IconButtonType {

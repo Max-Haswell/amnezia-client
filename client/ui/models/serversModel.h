@@ -2,6 +2,7 @@
 #define SERVERSMODEL_H
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QVector>
 
 #include "core/utils/selfhosted/sshSession.h"
@@ -30,6 +31,8 @@ public:
         IsServerFromGatewayApiRole,
         IsSubscriptionExpiredRole,
         IsSubscriptionExpiringSoonRole,
+
+        PingMsRole,
     };
 
     ServersModel(QObject *parent = nullptr);
@@ -42,6 +45,7 @@ public slots:
     void updateModel(const QVector<amnezia::ServerDescription> &descriptions,
                      const QString &defaultServerId);
     void setDefaultServerId(const QString &serverId);
+    void setPingMs(const QString &serverId, int pingMs);
 
 protected:
     QHash<int, QByteArray> roleNames() const override;
@@ -52,6 +56,8 @@ private:
     QVector<amnezia::ServerDescription> m_descriptions;
 
     QString m_defaultServerId;
+
+    QHash<QString, int> m_pingMs;
 };
 
 #endif // SERVERSMODEL_H
