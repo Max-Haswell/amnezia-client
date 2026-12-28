@@ -19,4 +19,4 @@ apt install libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libope
 ### Общее
 * Повышена стабильность
 
-**Полный список изменений**: https://github.com/Max-Haswell/amnezia-client/compare/${PREVIOUS_TAG}...${VERSION}
+**Полный список изменений**: https://github.com/Max-Haswell/amnezia-client/compare/${PREVIOUS_TAG}...${TAG}

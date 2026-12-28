@@ -1105,7 +1105,7 @@ jobs:
             export VERSION="$TAG"
           fi
           export PREVIOUS_TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName || echo "")
-          envsubst '$VERSION $PREVIOUS_TAG' < .github/release-notes.md > release-notes.md
+          envsubst '$VERSION $PREVIOUS_TAG $TAG' < .github/release-notes.md > release-notes.md
 
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Amnezia VPN - $TAG" --notes-file release-notes.md --draft --prerelease --verify-tag
