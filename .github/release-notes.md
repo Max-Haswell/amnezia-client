@@ -1,23 +1,23 @@
-## Version differences
+## Различия версий
 
 ### Android
-* For Android version 11 and higher, you need to use .apk that start with - AmneziaVPN_${VERSION}_android11+
-* For Android version 9-10, you need to use .apk that start with - AmneziaVPN_${VERSION}_android9-10
-* ***The app version for Android 7 and 8 is temporarily unavailable***
+* Для Android 11 и выше используйте .apk с префиксом — AmneziaVPN_${VERSION}_android11+
+* Для Android 9–10 используйте .apk с префиксом — AmneziaVPN_${VERSION}_android9-10
+* ***Версия приложения для Android 7 и 8 временно недоступна***
 
 ### macOS
-!!! The previous version (4.8.8.2 and lower) of the application (installed via the .dmg installer) must be uninstalled via “move to bin” in the applications folder
+!!! Предыдущую версию (4.8.8.2 и ниже) приложения, установленного через .dmg-установщик, нужно удалить через «переместить в корзину» в папке «Программы»
 
-* For macOS version 13 and higher, you need to use .pkg - AmneziaVPN_${VERSION}_macos.pkg
-* ***The app version for macOS 10.15 - 12, is temporarily unavailable***
+* Для macOS 13 и выше используйте .pkg — AmneziaVPN_${VERSION}_macos.pkg
+* ***Версия приложения для macOS 10.15–12 временно недоступна***
 
 ### Linux
-For Ubuntu you need to install xcb plugin:
+Для Ubuntu нужно установить плагин xcb:
 apt install libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libopengl0 libxkbcommon-x11-0
 
-## Changelog
+## Изменения
 
-### General
-* Improve stability
+### Общее
+* Повышена стабильность
 
-**Full Changelog**: https://github.com/amnezia-vpn/amnezia-client/compare/${PREVIOUS_TAG}...${VERSION}
+**Полный список изменений**: https://github.com/Max-Haswell/amnezia-client/compare/${PREVIOUS_TAG}...${VERSION}
