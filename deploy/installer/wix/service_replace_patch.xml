@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CPackWiXPatch>
+    <CPackWiXFragment Id="#PRODUCT">
+        <CustomAction Id="StopStaleAmneziaService"
+                Directory="SystemFolder"
+                ExeCommand="cmd.exe /c &quot;sc stop AmneziaVPN-service &amp; ping -n 6 127.0.0.1 &gt; nul&quot;"
+                Execute="immediate"
+                Return="ignore" />
+        <InstallExecuteSequence>
+            <Custom Action="StopStaleAmneziaService" Before="InstallFiles">NOT REMOVE</Custom>
+        </InstallExecuteSequence>
+    </CPackWiXFragment>
+</CPackWiXPatch>
