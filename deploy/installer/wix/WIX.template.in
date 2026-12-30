@@ -13,7 +13,7 @@
         Manufacturer="$(var.CPACK_PACKAGE_VENDOR)"
         UpgradeCode="$(var.CPACK_WIX_UPGRADE_GUID)"
         ProductCode="$(var.CPACK_WIX_PRODUCT_GUID)"
-        Scope="$(var.CPACK_WIX_INSTALL_SCOPE)"
+        Scope="perMachine"
         InstallerVersion="500"
         Language="1049"
         Compressed="yes"
